@@ -1,5 +1,12 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import random
+
+from logistics.city import City
+from logistics.truck import Truck
+from logistics.job import Job
+from logistics.freight import FREIGHT_TYPES
+from logistics.dispatcher import Dispatcher
 
 np.random.seed(42)
 
@@ -11,120 +18,107 @@ NUM_CITIES = 20
 NUM_TRUCKS = 5
 WORLD_SIZE = 100
 TRUCK_SPEED = 0.8
+JOB_SPAWN_PROB = 0.05
 
-# ----------------------------
-# CITY CLASS
-# ----------------------------
-
-class City:
-
-    def __init__(self, id, x, y):
-        self.id = id
-        self.x = x
-        self.y = y
+event_log = []
+MAX_LOG_LINES = 10
 
 
 # ----------------------------
-# TRUCK CLASS
-# ----------------------------
-
-class Truck:
-
-    def __init__(self, id, x, y):
-        self.id = id
-        self.x = x
-        self.y = y
-        self.target_city = None
-
-    def choose_target(self, cities):
-        self.target_city = np.random.choice(cities)
-
-    def move(self):
-
-        if self.target_city is None:
-            return
-
-        dx = self.target_city.x - self.x
-        dy = self.target_city.y - self.y
-
-        distance = np.sqrt(dx**2 + dy**2)
-
-        if distance < TRUCK_SPEED:
-            self.x = self.target_city.x
-            self.y = self.target_city.y
-            self.target_city = None
-            return
-
-        self.x += TRUCK_SPEED * dx / distance
-        self.y += TRUCK_SPEED * dy / distance
-
-
-# ----------------------------
-# WORLD GENERATION
+# WORLD SETUP
 # ----------------------------
 
 cities = []
 
 for i in range(NUM_CITIES):
-
     x = np.random.uniform(0, WORLD_SIZE)
     y = np.random.uniform(0, WORLD_SIZE)
-
     cities.append(City(i, x, y))
-
 
 trucks = []
 
 for i in range(NUM_TRUCKS):
+    start = random.choice(cities)
+    trucks.append(Truck(i, start.x, start.y))
 
-    start_city = np.random.choice(cities)
+jobs = []
 
-    trucks.append(
-        Truck(
-            i,
-            start_city.x,
-            start_city.y
-        )
-    )
+dispatcher = Dispatcher()
 
 # ----------------------------
 # SIMULATION LOOP
 # ----------------------------
 
 plt.ion()
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(12, 8))
+plt.subplots_adjust(right=0.75)
 
 for step in range(500):
 
+    # spawn jobs
+    if random.random() < JOB_SPAWN_PROB:
+
+        pickup = random.choice(cities)
+        delivery = random.choice(cities)
+
+        if pickup != delivery:
+            freight = random.choice(FREIGHT_TYPES)
+            reward = random.randint(50,150)
+
+            jobs.append(Job(pickup, delivery, freight, reward))
+
+    # trucks choose jobs
+    
+    dispatcher.assign_jobs(trucks, jobs, event_log)
+    #for truck in trucks:
+    #    if truck.state == "IDLE":
+    #        truck.choose_job(jobs, event_log)
+
+    # update trucks
     for truck in trucks:
-
-        if truck.target_city is None:
-            truck.choose_target(cities)
-
-        truck.move()
+        truck.update(TRUCK_SPEED, event_log)
 
     ax.clear()
 
     # draw cities
     city_x = [c.x for c in cities]
     city_y = [c.y for c in cities]
-
     ax.scatter(city_x, city_y, s=80)
 
-    # label cities
     for c in cities:
-        ax.text(c.x + 1, c.y + 1, str(c.id), fontsize=8)
+        ax.text(c.x+1, c.y+1, str(c.id), fontsize=8)
+
+    # draw jobs (pickup points)
+    job_x = [j.pickup.x for j in jobs if not j.claimed]
+    job_y = [j.pickup.y for j in jobs if not j.claimed]
+
+    ax.scatter(job_x, job_y, s=40, marker="x")
 
     # draw trucks
-    truck_x = [t.x for t in trucks]
-    truck_y = [t.y for t in trucks]
+    for t in trucks:
+        ax.scatter(t.x, t.y, s=120, marker="s")
 
-    ax.scatter(truck_x, truck_y, s=120, marker="s")
+        # label truck
+        ax.text(t.x+1, t.y+1, f"T{t.id}", fontsize=9)
+
+    # ----------------------------
+    # DRAW EVENT LOG
+    # ----------------------------
+
+    log_text = "\n".join(event_log[-MAX_LOG_LINES:])
+
+    ax.text(
+        1.02, 0.5,                      # position (right side of plot)
+        log_text,
+        transform=ax.transAxes,         # important: keeps it fixed on screen
+        fontsize=9,
+        verticalalignment='center',
+        bbox=dict(facecolor='white', alpha=0.7)
+    )
 
     ax.set_xlim(0, WORLD_SIZE)
     ax.set_ylim(0, WORLD_SIZE)
-
-    ax.set_title(f"City Logistics Simulation — Step {step}")
+    ax.set_title(f"Logistics Simulation — Step {step}")
 
     plt.pause(0.05)
 
