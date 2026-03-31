@@ -94,6 +94,10 @@ for step in range(500):
 
     ax.scatter(job_x, job_y, s=40, marker="x")
 
+    # draw job lines
+    for j in jobs:
+        ax.plot([j.pickup.x, j.delivery.x], [j.pickup.y, j.delivery.y], 'k--', alpha=0.5)
+
     # draw trucks
     for t in trucks:
         ax.scatter(t.x, t.y, s=120, marker="s")
